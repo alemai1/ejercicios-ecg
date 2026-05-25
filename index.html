@@ -1,0 +1,199 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador ECG - Urgencias</title>
+    <!-- Librería para el confeti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #3498db;
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --bg: #f8f9fa;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background-color: var(--bg); margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+        .app-container { background: white; width: 100%; max-width: 500px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); padding: 20px; }
+        h1 { font-size: 1.4rem; color: var(--primary); text-align: center; margin-top: 0; }
+
+        .form-group { margin-bottom: 15px; }
+        label { font-weight: bold; display: block; margin-bottom: 5px; color: #555; font-size: 0.95rem; }
+        select, button { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #ccc; font-size: 1rem; }
+        select:focus { outline: none; border-color: var(--secondary); }
+
+        .case-box { background: #eaf2f8; border-left: 5px solid var(--secondary); padding: 15px; margin-bottom: 20px; border-radius: 4px; display: none; }
+        .case-box p { margin: 0; font-size: 1rem; color: #333; font-style: italic; }
+
+        .hidden { display: none; }
+
+        .btn-submit { background: var(--primary); color: white; border: none; font-weight: bold; margin-top: 10px; cursor: pointer; transition: 0.3s; }
+        .btn-submit:hover { background: #1a252f; }
+
+        .report { margin-top: 20px; padding: 15px; border-radius: 8px; display: none; font-size: 0.95rem; }
+        .report.success { background-color: #d5f5e3; border: 2px solid var(--success); color: #1e8449; }
+        .report.error { background-color: #fadbd8; border: 2px solid var(--danger); color: #943126; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <h1>🩺 Desafío ECG: Isquemia, Lesión y Necrosis</h1>
+
+    <div class="form-group">
+        <label>¿Quién eres?</label>
+        <select id="studentSelect" onchange="loadCase()">
+            <option value="">Selecciona tu nombre...</option>
+            <option value="Cristel">Cristel</option>
+            <option value="Maida">Maida</option>
+            <option value="Jessi">Jessi</option>
+            <option value="Gloria">Gloria</option>
+            <option value="Abraham">Abraham</option>
+            <option value="Edu">Edu</option>
+            <option value="Santi">Santi</option>
+        </select>
+    </div>
+
+    <div id="caseBox" class="case-box">
+        <strong>Hallazgo en el monitor:</strong>
+        <p id="caseText"></p>
+    </div>
+
+    <div id="quizForm" class="hidden">
+        <div class="form-group">
+            <label>1. Diagnóstico Principal:</label>
+            <select id="diagSelect" onchange="checkSubtype()">
+                <option value="">Selecciona...</option>
+                <option value="Isquemia">Isquemia (Alteración Onda T)</option>
+                <option value="Lesión">Lesión (Alteración Segmento ST)</option>
+                <option value="Necrosis">Necrosis (Infarto / Onda Q)</option>
+            </select>
+        </div>
+
+        <div class="form-group hidden" id="subGroup">
+            <label>2. ¿De qué tipo es?</label>
+            <select id="subSelect">
+                <option value="">Selecciona...</option>
+                <option value="Subendocárdica">Subendocárdica</option>
+                <option value="Subepicárdica">Subepicárdica</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>3. Cara afectada del corazón:</label>
+            <select id="caraSelect">
+                <option value="">Selecciona...</option>
+                <option value="Anterior">Anterior (V1-V4)</option>
+                <option value="Anteroseptal">Anteroseptal (V1-V3)</option>
+                <option value="Inferior">Inferior (II, III, aVF)</option>
+                <option value="Lateral">Lateral (I, aVL, V5, V6)</option>
+            </select>
+        </div>
+
+        <button class="btn-submit" onclick="evaluateQuiz()">Enviar Diagnóstico</button>
+    </div>
+
+    <div id="reportBox" class="report"></div>
+</div>
+
+<script>
+    const cases = {"Cristel": {"hallazgo": "Ondas T invertidas y sim\u00e9tricas en I, aVL, V5 y V6.", "diag": "Isquemia", "sub": "Subepic\u00e1rdica", "cara": "Lateral"}, "Maida": {"hallazgo": "Supradesnivel (elevaci\u00f3n) del segmento ST en II, III y aVF.", "diag": "Lesi\u00f3n", "sub": "Subepic\u00e1rdica", "cara": "Inferior"}, "Jessi": {"hallazgo": "Presencia de ondas Q patol\u00f3gicas en V1, V2, V3 y V4.", "diag": "Necrosis", "sub": "Ninguno", "cara": "Anterior"}, "Gloria": {"hallazgo": "Ondas T acuminadas (picudas) y altas en V1, V2 y V3.", "diag": "Isquemia", "sub": "Subendoc\u00e1rdica", "cara": "Anteroseptal"}, "Abraham": {"hallazgo": "Infradesnivel (depresi\u00f3n) del segmento ST en I, aVL, V5 y V6.", "diag": "Lesi\u00f3n", "sub": "Subendoc\u00e1rdica", "cara": "Lateral"}, "Edu": {"hallazgo": "Ondas Q patol\u00f3gicas evidentes en II, III y aVF.", "diag": "Necrosis", "sub": "Ninguno", "cara": "Inferior"}, "Santi": {"hallazgo": "Supradesnivel del segmento ST en V1, V2, V3 y V4.", "diag": "Lesi\u00f3n", "sub": "Subepic\u00e1rdica", "cara": "Anterior"}};
+
+    // Sintetizador de audio para sonido de victoria (No requiere archivos externos)
+    function playVictorySound() {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const playTone = (freq, time, duration) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(freq, time);
+            osc.type = 'triangle';
+            gain.gain.setValueAtTime(0.1, time);
+            gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+            osc.start(time);
+            osc.stop(time + duration);
+        };
+        const t = audioCtx.currentTime;
+        playTone(523.25, t, 0.1);      // Do
+        playTone(659.25, t + 0.1, 0.1); // Mi
+        playTone(783.99, t + 0.2, 0.2); // Sol
+        playTone(1046.50, t + 0.4, 0.4); // Do agudo
+    }
+
+    function loadCase() {
+        let student = document.getElementById("studentSelect").value;
+        if(student) {
+            document.getElementById("caseBox").style.display = "block";
+            document.getElementById("caseText").innerText = cases[student].hallazgo;
+            document.getElementById("quizForm").style.display = "block";
+            document.getElementById("reportBox").style.display = "none";
+            // Resetear selects
+            document.getElementById("diagSelect").value = "";
+            document.getElementById("subSelect").value = "";
+            document.getElementById("caraSelect").value = "";
+            checkSubtype();
+        } else {
+            document.getElementById("caseBox").style.display = "none";
+            document.getElementById("quizForm").style.display = "none";
+        }
+    }
+
+    function checkSubtype() {
+        let diag = document.getElementById("diagSelect").value;
+        let subGroup = document.getElementById("subGroup");
+        if(diag === "Isquemia" || diag === "Lesión") {
+            subGroup.style.display = "block";
+        } else {
+            subGroup.style.display = "none";
+            document.getElementById("subSelect").value = "Ninguno"; // Automático para necrosis
+        }
+    }
+
+    function evaluateQuiz() {
+        let student = document.getElementById("studentSelect").value;
+        let diag = document.getElementById("diagSelect").value;
+        let sub = document.getElementById("subSelect").value;
+        let cara = document.getElementById("caraSelect").value;
+
+        let reportBox = document.getElementById("reportBox");
+
+        if(!diag || !cara || (document.getElementById("subGroup").style.display === "block" && !sub)) {
+            alert("⚠️ Por favor, completa todos los campos.");
+            return;
+        }
+
+        let correctCase = cases[student];
+        let errors = [];
+
+        if(diag !== correctCase.diag) errors.push(`❌ El diagnóstico no es ${diag}. Revisa el tipo de onda afectada.`);
+        if(correctCase.diag !== "Necrosis" && sub !== correctCase.sub) errors.push(`❌ El subtipo no es ${sub}. Recuerda cómo se desvía la onda T o el segmento ST.`);
+        if(cara !== correctCase.cara) errors.push(`❌ La cara ${cara} es incorrecta. Fíjate bien en qué derivaciones aparecen los cambios.`);
+
+        reportBox.style.display = "block";
+
+        if(errors.length === 0) {
+            // ¡TODO CORRECTO!
+            reportBox.className = "report success";
+            reportBox.innerHTML = `<strong>✅ INFORME APROBADO</strong><br><br>¡Excelente trabajo, ${student}!<br>Has identificado correctamente: <b>${correctCase.diag} ${correctCase.sub !== 'Ninguno' ? correctCase.sub : ''} en la cara ${correctCase.cara}</b>.`;
+
+            // Sonido y Confeti
+            playVictorySound();
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 }
+            });
+        } else {
+            // HAY ERRORES
+            reportBox.className = "report error";
+            reportBox.innerHTML = `<strong>⚠️ INFORME CON OBSERVACIONES</strong><br><br>Hola ${student}, tu informe tiene detalles a corregir:<br><br>` + errors.join("<br><br>") + `<br><br><i>¡Inténtalo de nuevo!</i>`;
+        }
+    }
+</script>
+
+</body>
+</html>
